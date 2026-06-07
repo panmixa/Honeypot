@@ -1,0 +1,573 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Honeypot Live Dashboard</title>
+  <style>
+    :root {
+      --bg:        #0b1020;
+      --panel:     rgba(255,255,255,.04);
+      --panel-br:  rgba(255,255,255,.08);
+      --fg:        #e7eaf3;
+      --muted:     #a3a8bb;
+      --accent:    #4f8cff;
+      --risk-low:      #5fb3a1;
+      --risk-medium:   #e0b243;
+      --risk-high:     #e08743;
+      --risk-critical: #e0434b;
+    }
+    * { box-sizing: border-box; }
+    body { font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif; margin: 0; background: var(--bg); color: var(--fg); }
+    header { padding: 14px 20px; border-bottom: 1px solid var(--panel-br); display:flex; gap:12px; align-items:center; justify-content:space-between; flex-wrap:wrap;}
+    header h1 { font-size: 16px; margin:0; letter-spacing:.2px; }
+    .wrap { padding: 14px 20px; display:grid; grid-template-columns: 1.2fr .8fr; gap: 14px; }
+    .col { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+    .card { background: var(--panel); border: 1px solid var(--panel-br); border-radius: 14px; padding: 14px; box-shadow: 0 8px 24px rgba(0,0,0,.25); }
+    .card h3 { margin: 0 0 10px; font-size: 13px; letter-spacing: .2px; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; }
+    .metric { flex: 1 1 130px; padding: 10px 12px; border-radius: 12px; background: rgba(255,255,255,.03); border:1px solid rgba(255,255,255,.06);}
+    .metric .k { font-size: 11px; opacity:.7; text-transform: uppercase; letter-spacing: .04em;}
+    .metric .v { font-size: 20px; font-weight: 650; margin-top:4px;}
+    table { width:100%; border-collapse: collapse; font-size: 12px;}
+    th, td { padding: 6px 6px; border-bottom: 1px solid rgba(255,255,255,.06); vertical-align: top; }
+    th { text-align:left; font-size: 11px; opacity:.75; font-weight:600; }
+    .pill { display:inline-block; padding:2px 8px; border-radius: 999px; background: rgba(79, 140, 255, .18); border: 1px solid rgba(79,140,255,.35); font-size: 11px; }
+    .pill.risk { padding: 1px 8px; min-width: 28px; text-align: center; font-weight: 600; }
+    .pill.risk.low      { background: rgba(95,179,161,.20); border-color: rgba(95,179,161,.55); color: #b8e6d8; }
+    .pill.risk.medium   { background: rgba(224,178,67,.18); border-color: rgba(224,178,67,.55); color: #f1d589; }
+    .pill.risk.high     { background: rgba(224,135,67,.20); border-color: rgba(224,135,67,.6);  color: #f6c39b; }
+    .pill.risk.critical { background: rgba(224,67,75,.22);  border-color: rgba(224,67,75,.7);   color: #ffb1b6; }
+    .muted { color: var(--muted); }
+    .controls { display:flex; gap:10px; align-items:center; flex-wrap:wrap;}
+    select, input { background: rgba(255,255,255,.04); color: var(--fg); border:1px solid rgba(255,255,255,.14); border-radius: 10px; padding: 7px 10px; font-size: 12px; }
+    /* The expanded select list is rendered natively by the OS — usually on a
+       white background. color: var(--fg) makes it look pale grey, so we
+       explicitly set black text on white for options. */
+    select option { color: #111; background: #fff; }
+    button { background: rgba(255,255,255,.06); color: var(--fg); border:1px solid rgba(255,255,255,.14); border-radius: 10px; padding: 7px 12px; cursor: pointer; font-size: 12px; }
+    button:hover { background: rgba(255,255,255,.12); }
+    a { color:#9bbcff; text-decoration:none; }
+    code { background: rgba(255,255,255,.08); padding: 1px 6px; border-radius: 6px; font-size: 11px; }
+    .globe-wrap { display: flex; justify-content: center; }
+    #globe { width: 100%; max-width: 520px; aspect-ratio: 1 / 1; border-radius: 14px; overflow: hidden; background: radial-gradient(ellipse at center, #1a2240 0%, #060812 100%); position: relative; margin: 0 auto; }
+    #globe canvas { display: block; }
+    .globe-empty { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; color: var(--muted); font-size: 13px; text-align: center; padding: 20px; pointer-events: none; }
+    .globe-legend { position: absolute; left: 12px; bottom: 12px; background: rgba(0,0,0,.45); border: 1px solid rgba(255,255,255,.1); border-radius: 10px; padding: 8px 10px; font-size: 11px; line-height: 1.55; pointer-events: none; }
+    .globe-legend .dot { display:inline-block; width:10px; height:10px; border-radius:50%; vertical-align: middle; margin-right:6px;}
+    .risk-tiers { display:flex; gap:8px; flex-wrap:wrap; margin-bottom: 10px; }
+    .risk-tier { flex: 1 1 130px; border-radius: 10px; padding: 8px 10px; border: 1px solid rgba(255,255,255,.08); }
+    .risk-tier .label { font-size: 11px; opacity: .8; }
+    .risk-tier .range { font-size: 16px; font-weight: 650; }
+    .risk-rules { max-height: 280px; overflow-y: auto; }
+    .risk-rules td.why { color: var(--muted); font-size: 11px; }
+    .risk-rules td:nth-child(2), .risk-rules td:nth-child(3), .risk-rules td:nth-child(4) { white-space: nowrap; }
+    .ax-pill { display:inline-block; min-width: 22px; padding: 1px 6px; border-radius: 6px; font-size: 11px; font-weight: 600; text-align: center; }
+    .ax-pill.ax-i { background: rgba(224,135,67,.18);  border: 1px solid rgba(224,135,67,.5);  color: #f6c39b; }
+    .ax-pill.ax-l { background: rgba(95,179,161,.18);  border: 1px solid rgba(95,179,161,.5);  color: #b8e6d8; }
+    .ip-pill { font-family: ui-monospace, Menlo, Consolas, monospace; cursor: pointer; user-select: none; }
+    .ip-pill.active { background: rgba(79, 140, 255, .45); border-color: rgba(79,140,255,.85); }
+    .ip-input { width: 150px; font-family: ui-monospace, Menlo, Consolas, monospace; }
+    .filter-bar { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .filter-bar .ip-active { font-family: ui-monospace, Menlo, Consolas, monospace; padding: 4px 8px; border-radius: 999px; background: rgba(79,140,255,.25); border: 1px solid rgba(79,140,255,.5); font-size: 11px; cursor: pointer;}
+    .filter-bar .ip-active::after { content: " ×"; opacity: .8; }
+    @media (max-width: 1100px) { .wrap { grid-template-columns: 1fr; } #globe { max-width: 100%; } }
+  </style>
+  <script src="https://cdn.jsdelivr.net/npm/three@0.150.0/build/three.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/globe.gl@2.27.0/dist/globe.gl.min.js"></script>
+</head>
+<body>
+  <header>
+    <h1>Honeypot Live Dashboard <span class="muted" id="status">• connecting…</span></h1>
+    <div class="controls">
+      <span class="muted">Type:</span>
+      <select id="typeFilter"><option value="">all event types</option></select>
+      <span class="muted">min risk:</span>
+      <input id="minRisk" type="number" min="0" max="100" value="0" style="width:70px" />
+      <span class="muted">IP:</span>
+      <input id="ipInput" class="ip-input" type="text" placeholder="e.g. 8.8.8.8" />
+      <span id="ipFilterContainer" class="filter-bar" style="display:none">
+        <span id="ipFilterPill" class="ip-active"></span>
+      </span>
+      <button id="clear">clear</button>
+      <span class="muted" id="whoami" style="font-size:11px"></span>
+      <button id="logoutBtn" title="Sign out" style="padding:6px 10px; font-size: 11px;">⎋ logout</button>
+    </div>
+  </header>
+
+  <div class="wrap">
+    <div class="col">
+      <div class="card">
+        <div class="row" id="metrics"></div>
+      </div>
+
+      <div class="card">
+        <h3 style="display:flex; align-items:center; gap:10px; flex-wrap:wrap">
+          Source geography <span class="muted" id="globePointsCount"></span>
+          <span style="margin-left:auto; display:flex; gap:10px; align-items:center; font-weight: 400; font-size: 12px;">
+            <button id="resetView" type="button" style="padding:4px 10px; font-size: 11px;">⌖ center</button>
+            <label style="display:flex; align-items:center; gap:6px; cursor:pointer;" class="muted">
+              <input id="rotateToggle" type="checkbox" style="margin:0; width:auto;"/>
+              rotate
+            </label>
+          </span>
+        </h3>
+        <div class="globe-wrap"><div id="globe">
+          <div id="globeEmpty" class="globe-empty" style="display:none">
+            No public IPs with geo data yet.<br/>
+            Hint: set <code>HONEYPOT_LAB_LAT</code> / <code>HONEYPOT_LAB_LON</code> in <code>.env</code> to pin LAN traffic here,<br/>
+            or run <code>npm run db:seed-demo</code> for sample worldwide events.
+          </div>
+          <div class="globe-legend">
+            <div><span class="dot" style="background: var(--risk-low)"></span>0–19 noise</div>
+            <div><span class="dot" style="background: var(--risk-medium)"></span>20–39 probing</div>
+            <div><span class="dot" style="background: var(--risk-high)"></span>40–69 attack</div>
+            <div><span class="dot" style="background: var(--risk-critical)"></span>70+ critical</div>
+          </div>
+        </div></div>
+      </div>
+
+      <div class="card">
+        <h3>Live feed</h3>
+        <table>
+          <thead>
+            <tr><th>Time</th><th>IP</th><th>Type</th><th>Path</th><th>Risk</th><th>UA</th></tr>
+          </thead>
+          <tbody id="feed"></tbody>
+        </table>
+      </div>
+    </div>
+
+    <div class="col">
+      <div class="card">
+        <h3>How the risk factor is calculated</h3>
+        <div style="font-size:12px; line-height:1.55; margin:0 0 10px">
+          <div style="font-family: ui-monospace, Menlo, Consolas, monospace; font-size:13px; background: rgba(79,140,255,.08); border:1px solid rgba(79,140,255,.25); padding:8px 10px; border-radius:8px; text-align:center; margin-bottom:8px;">
+            Risk&nbsp;=&nbsp;Likelihood&nbsp;×&nbsp;Impact
+          </div>
+          <div class="muted" id="riskFormulaExplain"></div>
+        </div>
+        <div class="risk-tiers" id="riskTiers"></div>
+        <div class="risk-rules">
+          <table>
+            <thead>
+              <tr><th>event_type</th><th style="text-align:center" title="Impact: damage if real attack">I</th><th style="text-align:center" title="Likelihood: probability this isn't bot noise">L</th><th style="text-align:center">L×I</th><th class="why">why</th></tr>
+            </thead>
+            <tbody id="riskRules"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <div class="card">
+        <h3>Top</h3>
+        <div class="row">
+          <div class="card" style="flex:1; padding:10px; min-width:200px;">
+            <div class="muted" style="font-size:12px; margin-bottom:6px;">Event types</div>
+            <table><tbody id="topTypes"></tbody></table>
+          </div>
+          <div class="card" style="flex:1; padding:10px; min-width:200px;">
+            <div class="muted" style="font-size:12px; margin-bottom:6px;">IPs</div>
+            <table><tbody id="topIps"></tbody></table>
+          </div>
+        </div>
+      </div>
+
+      <div class="card" id="localIpsCard" style="display:none">
+        <h3>Local / private IPs <span class="muted" id="localIpsHint"></span></h3>
+        <table>
+          <thead><tr><th>IP</th><th>events</th><th>maxRisk</th><th>top type</th></tr></thead>
+          <tbody id="localIps"></tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const statusEl    = $('status');
+const feedEl      = $('feed');
+const metricsEl   = $('metrics');
+const topTypesEl  = $('topTypes');
+const topIpsEl    = $('topIps');
+const typeFilter  = $('typeFilter');
+const minRiskEl   = $('minRisk');
+const ipInput     = $('ipInput');
+const clearBtn    = $('clear');
+const riskTiersEl = $('riskTiers');
+const riskRulesEl = $('riskRules');
+const localIpsEl  = $('localIps');
+const localIpsCard= $('localIpsCard');
+const localIpsHint= $('localIpsHint');
+const globeEl     = $('globe');
+const globeEmpty  = $('globeEmpty');
+const globePointsCount = $('globePointsCount');
+const ipFilterContainer = $('ipFilterContainer');
+const ipFilterPill = $('ipFilterPill');
+
+function esc(s){ return (s ?? '').toString().replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])); }
+function fmtTime(iso){ try { return new Date(iso).toLocaleTimeString(); } catch { return iso; } }
+function fmtTimeAgo(iso){
+  if (!iso) return '';
+  const sec = Math.floor((Date.now() - new Date(iso).getTime())/1000);
+  if (sec < 60) return sec + 's ago';
+  if (sec < 3600) return Math.floor(sec/60) + 'm ago';
+  if (sec < 86400) return Math.floor(sec/3600) + 'h ago';
+  return Math.floor(sec/86400) + 'd ago';
+}
+
+const TIER_COLOR = { low: '#5fb3a1', medium: '#e0b243', high: '#e08743', critical: '#e0434b' };
+function tierFor(score){
+  if (score >= 70) return 'critical';
+  if (score >= 40) return 'high';
+  if (score >= 20) return 'medium';
+  return 'low';
+}
+
+// ---------- State ----------
+let feed = [];
+let knownTypes = new Set();
+let ipFilter = null;
+let pointsByIp = new Map();
+let sse = null;
+
+function ipQuery(extra = '') {
+  const parts = [];
+  if (ipFilter) parts.push('srcIp=' + encodeURIComponent(ipFilter));
+  if (extra) parts.push(extra);
+  return parts.length ? '?' + parts.join('&') : '';
+}
+
+// ---------- Globe ----------
+let globe = null;
+function initGlobe(){
+  if (!window.Globe) { setTimeout(initGlobe, 200); return; }
+  globe = Globe()(globeEl)
+    .width(globeEl.clientWidth)
+    .height(globeEl.clientHeight)
+    // Our API returns longitude in `lon`; globe.gl defaults to `lng`.
+    .pointLat('lat')
+    .pointLng('lon')
+    .globeImageUrl('https://unpkg.com/three-globe@2.27.0/example/img/earth-night.jpg')
+    .bumpImageUrl('https://unpkg.com/three-globe@2.27.0/example/img/earth-topology.png')
+    .backgroundColor('rgba(0,0,0,0)')
+    .atmosphereColor('#5588ff')
+    .atmosphereAltitude(0.18)
+    .pointAltitude(p => Math.min(0.12 + (p.eventCount || 1) / 80, 0.7))
+    .pointRadius(p => 0.45 + Math.min((p.eventCount || 1) / 40, 1.5))
+    .pointResolution(12)
+    .pointColor(p => TIER_COLOR[p.tier] || '#9bbcff')
+    .pointLabel(p => {
+      const bd = riskBreakdownFor(p.topEventType, p.maxRisk);
+      const breakdown = (bd.impact != null)
+        ? ` <span style="opacity:.6">(I·${bd.impact} × L·${bd.likelihood})</span>`
+        : '';
+      return `
+      <div style="font-family: system-ui; padding:2px 0">
+        <b>${esc(p.ip)}</b>${p.isLab ? ' <span style="opacity:.7">(lab)</span>' : ''}<br/>
+        ${p.country ? `<span style="opacity:.8">${esc(p.countryCode || '')}${p.city ? ' / ' + esc(p.city) : ''}</span><br/>` : ''}
+        <span style="opacity:.7">Events:</span> ${p.eventCount}<br/>
+        <span style="opacity:.7">max risk:</span> <b style="color:${TIER_COLOR[p.tier]}">${p.maxRisk}</b> (${p.tier})${breakdown}<br/>
+        <span style="opacity:.7">top:</span> ${esc(p.topEventType || '')}<br/>
+        <span style="opacity:.6">last:</span> ${fmtTimeAgo(p.lastTs)}
+      </div>`;
+    })
+    .onPointClick(p => setIpFilter(p.ip))
+    .ringsData([])
+    .ringColor(() => (t => `rgba(79,140,255,${1 - t})`))
+    .ringMaxRadius(4)
+    .ringPropagationSpeed(2)
+    .ringRepeatPeriod(800);
+
+  globe.pointOfView({ lat: 20, lng: 0, altitude: 2.4 }, 0);
+
+  globe.controls().autoRotate = false;
+  globe.controls().autoRotateSpeed = 0.15;
+  const rotateToggle = document.getElementById('rotateToggle');
+  if (rotateToggle) rotateToggle.addEventListener('change', () => { globe.controls().autoRotate = rotateToggle.checked; });
+
+  if (typeof ResizeObserver !== 'undefined') {
+    new ResizeObserver(() => globe && globe.width(globeEl.clientWidth).height(globeEl.clientHeight)).observe(globeEl);
+  }
+}
+
+function renderGlobe(payload){
+  if (!globe) return;
+  const pts = payload.points || [];
+  pointsByIp = new Map(pts.map(p => [p.ip, p]));
+  globe.pointsData(pts);
+  globePointsCount.textContent = pts.length ? `• ${pts.length} IPs` : '';
+  globeEmpty.style.display = pts.length === 0 ? 'flex' : 'none';
+
+  const local = payload.localIps || [];
+  if (local.length === 0) {
+    localIpsCard.style.display = 'none';
+  } else {
+    localIpsCard.style.display = '';
+    localIpsHint.textContent = payload.lab
+      ? `• pinned on globe (${payload.lab.label})`
+      : '• no HONEYPOT_LAB_LAT/LON set — listed here only';
+    localIpsEl.innerHTML = local.slice(0, 10).map(r => `
+      <tr>
+        <td><span class="pill ip-pill" data-ip="${esc(r.ip)}">${esc(r.ip)}</span></td>
+        <td>${r.eventCount}</td>
+        <td><span class="pill risk ${r.tier}">${r.maxRisk}</span></td>
+        <td class="muted">${esc(r.topEventType || '')}</td>
+      </tr>
+    `).join('');
+    localIpsEl.querySelectorAll('.ip-pill').forEach(el => el.addEventListener('click', () => setIpFilter(el.dataset.ip)));
+  }
+}
+
+function pulseRing(lat, lon){
+  if (!globe || lat == null || lon == null) return;
+  const ring = { lat, lng: lon, ts: Date.now() };
+  const data = globe.ringsData();
+  globe.ringsData([...data.slice(-30), ring]);
+  setTimeout(() => {
+    const cur = globe.ringsData();
+    globe.ringsData(cur.filter(r => r.ts !== ring.ts));
+  }, 2000);
+}
+
+// ---------- Metrics + tops ----------
+function renderMetrics(summary){
+  const items = [
+    ['Events',     summary.events ?? 0],
+    ['Sessions',   summary.sessions ?? 0],
+    ['Unique IPs', summary.uniqueIps ?? 0],
+    ['Scenarios',  summary.scenarios ?? 0],
+    ['Last',       summary.lastEventTs ? fmtTime(summary.lastEventTs) : '—'],
+  ];
+  metricsEl.innerHTML = items.map(([k,v]) =>
+    `<div class="metric"><div class="k">${esc(k)}</div><div class="v">${esc(v)}</div></div>`
+  ).join('');
+}
+
+function renderTopList(el, rows, kind){
+  el.innerHTML = rows.map(r => `
+    <tr>
+      <td style="width:70%">
+        <span class="pill ${kind === 'ip' ? 'ip-pill' : ''}" ${kind === 'ip' ? `data-ip="${esc(r.label)}"` : ''}>${esc(r.label)}</span>
+      </td>
+      <td style="text-align:right">${esc(r.count)}</td>
+    </tr>
+  `).join('');
+  if (kind === 'ip') {
+    el.querySelectorAll('.ip-pill').forEach(p => p.addEventListener('click', () => setIpFilter(p.dataset.ip)));
+  }
+}
+
+function renderRiskPanel(payload){
+  // Cache the rules in a map so the feed risk-pill tooltip can show I/L.
+  RISK_RULES_BY_TYPE = new Map(payload.rules.map(r => [r.eventType, r]));
+
+  const exp = document.getElementById('riskFormulaExplain');
+  if (exp && payload.formula) {
+    exp.innerHTML = `
+      <b>Impact (I, ${esc(payload.formula.impact.scale)})</b> — ${esc(payload.formula.impact.meaning)}<br/>
+      <b>Likelihood (L, ${esc(payload.formula.likelihood.scale)})</b> — ${esc(payload.formula.likelihood.meaning)}<br/>
+      Per-event score is shown in the feed. For a session/IP the aggregate is the <b>max</b> across all its events.
+    `;
+  }
+
+  riskTiersEl.innerHTML = payload.tiers.map((t, i) => {
+    const from = i === 0 ? 0 : payload.tiers[i-1].max + 1;
+    return `<div class="risk-tier" style="border-left:4px solid ${t.color}">
+      <div class="label">${esc(t.label)}</div>
+      <div class="range">${from}–${t.max}</div>
+    </div>`;
+  }).join('');
+
+  riskRulesEl.innerHTML = payload.rules.map(r => `
+    <tr>
+      <td><code>${esc(r.eventType)}</code></td>
+      <td style="text-align:center"><span class="ax-pill ax-i">${r.impact}</span></td>
+      <td style="text-align:center"><span class="ax-pill ax-l">${r.likelihood}</span></td>
+      <td style="text-align:center"><span class="pill risk ${r.tier}">${r.score}</span></td>
+      <td class="why">${esc(r.why)}</td>
+    </tr>
+  `).join('');
+}
+
+// Map event_type → {impact, likelihood, score, tier}; populated by renderRiskPanel.
+let RISK_RULES_BY_TYPE = new Map();
+function riskBreakdownFor(eventType, fallbackScore) {
+  const r = RISK_RULES_BY_TYPE.get(eventType);
+  if (r) return { impact: r.impact, likelihood: r.likelihood, score: r.score, tier: r.tier };
+  const s = Number(fallbackScore || 0);
+  return { impact: null, likelihood: null, score: s, tier: tierFor(s) };
+}
+
+// ---------- Feed ----------
+function passesFilter(ev){
+  const t = typeFilter.value;
+  const minRisk = Number(minRiskEl.value || 0);
+  if (t && ev.eventType !== t) return false;
+  if ((ev.riskScore || 0) < minRisk) return false;
+  // IP filter is enforced server-side — feed[] holds only matching events.
+  return true;
+}
+
+function setIpFilter(ip){
+  const next = ip ? String(ip).trim() : null;
+  if (next === ipFilter) return;
+  ipFilter = next || null;
+  if (ipFilter) {
+    ipFilterContainer.style.display = '';
+    ipFilterPill.textContent = ipFilter;
+    ipInput.value = ipFilter;
+  } else {
+    ipFilterContainer.style.display = 'none';
+    ipInput.value = '';
+  }
+  // Server-side filter — drop the client cache and pull fresh.
+  feed = [];
+  renderFeed();
+  refreshAll();
+  reconnectSse();
+}
+
+function renderFeed(){
+  const shown = feed.filter(passesFilter).slice(0, 80);
+  feedEl.innerHTML = shown.map(ev => {
+    const r = ev.riskScore ?? 0;
+    const bd = riskBreakdownFor(ev.eventType, r);
+    const tip = (bd.impact != null && bd.likelihood != null)
+      ? `Risk ${bd.score} = I·${bd.impact} × L·${bd.likelihood}`
+      : `Risk ${r}`;
+    return `
+    <tr>
+      <td class="muted">${esc(fmtTime(ev.ts))}</td>
+      <td><span class="pill ip-pill" data-ip="${esc(ev.srcIp)}">${esc(ev.srcIp)}</span></td>
+      <td><span class="pill">${esc(ev.eventType)}</span></td>
+      <td class="muted">${esc(ev.path || '')}</td>
+      <td><span class="pill risk ${tierFor(r)}" title="${esc(tip)}">${r}</span></td>
+      <td class="muted">${esc((ev.headers && (ev.headers["user-agent"] || ev.headers["User-Agent"])) || '')}</td>
+    </tr>`;
+  }).join('');
+  feedEl.querySelectorAll('.ip-pill').forEach(p => p.addEventListener('click', () => setIpFilter(p.dataset.ip)));
+}
+
+function addEvent(ev){
+  feed.unshift(ev);
+  if (feed.length > 300) feed = feed.slice(0, 300);
+  knownTypes.add(ev.eventType);
+  renderFeed();
+  if (ev.geo && ev.geo.lat != null && ev.geo.lon != null) pulseRing(ev.geo.lat, ev.geo.lon);
+  else if (pointsByIp.has(ev.srcIp)) {
+    const p = pointsByIp.get(ev.srcIp);
+    pulseRing(p.lat, p.lon);
+  }
+}
+
+// ---------- Refresh ----------
+async function refreshStats(){
+  try {
+    const q = ipQuery();
+    const summary = await (await fetch('/api/stats/summary' + q)).json();
+    renderMetrics(summary);
+    const types = await (await fetch('/api/stats/top-event-types' + ipQuery('limit=8'))).json();
+    renderTopList(topTypesEl, types.map(x => ({label:x.key, count:x.count})), 'type');
+    const ips = await (await fetch('/api/stats/top-ips?limit=8')).json();   // top-ips ignores ipFilter on purpose
+    renderTopList(topIpsEl, ips.map(x => ({label:x.key, count:x.count})), 'ip');
+
+    const allTypes = await (await fetch('/api/stats/event-types')).json();
+    allTypes.forEach(t => knownTypes.add(t));
+    const selected = typeFilter.value;
+    typeFilter.innerHTML = '<option value="">all event types</option>' + Array.from(knownTypes).sort().map(t => `<option value="${esc(t)}">${esc(t)}</option>`).join('');
+    typeFilter.value = selected;
+  } catch (e) { console.error('refreshStats failed', e); }
+}
+
+async function refreshGeo(){
+  try {
+    // Globe always shows all IPs — IP filter only narrows the feed/stats.
+    const data = await (await fetch('/api/geo/points?limit=500')).json();
+    renderGlobe(data);
+  } catch (e) { console.error('refreshGeo failed', e); }
+}
+
+async function loadRiskRules(){
+  try {
+    const data = await (await fetch('/api/risk/rules')).json();
+    renderRiskPanel(data);
+  } catch (e) { console.error('loadRiskRules failed', e); }
+}
+
+async function reloadRecent(){
+  try {
+    const recent = await (await fetch('/api/events/recent' + ipQuery('limit=80'))).json();
+    feed = [];
+    recent.reverse().forEach(addEvent);
+  } catch (e) { console.error('reloadRecent failed', e); }
+}
+
+function refreshAll(){
+  refreshStats();
+  reloadRecent();
+}
+
+// ---------- SSE (reconnects when IP filter changes) ----------
+function reconnectSse(){
+  if (sse) { try { sse.close(); } catch {} sse = null; }
+  const url = '/events/stream' + (ipFilter ? '?srcIp=' + encodeURIComponent(ipFilter) : '');
+  sse = new EventSource(url);
+  sse.onopen  = () => { statusEl.textContent = '• live'; };
+  sse.onerror = () => {
+    statusEl.textContent = '• disconnected';
+    // If the cookie expired, /api/auth/me returns 401 and we redirect.
+    fetch('/api/auth/me', { credentials: 'same-origin' }).then(r => { if (r.status === 401) location.href = '/login'; }).catch(()=>{});
+  };
+  sse.addEventListener('event', (msg) => { try { addEvent(JSON.parse(msg.data)); } catch(e) {} });
+  sse.onmessage = (msg) => { try { addEvent(JSON.parse(msg.data)); } catch(e) {} };
+}
+
+// ---------- Wire up ----------
+clearBtn.addEventListener('click', () => { feed = []; setIpFilter(null); renderFeed(); });
+typeFilter.addEventListener('change', renderFeed);
+minRiskEl.addEventListener('input', renderFeed);
+ipFilterPill.addEventListener('click', () => setIpFilter(null));
+ipInput.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') setIpFilter(ipInput.value.trim());
+  else if (e.key === 'Escape') setIpFilter(null);
+});
+ipInput.addEventListener('blur', () => {
+  // commit only if the user typed something different from the current filter
+  const v = ipInput.value.trim();
+  if (v && v !== ipFilter) setIpFilter(v);
+});
+const resetViewBtn = document.getElementById('resetView');
+if (resetViewBtn) resetViewBtn.addEventListener('click', () => globe && globe.pointOfView({ lat: 20, lng: 0, altitude: 2.4 }, 800));
+
+async function ensureAuthOrRedirect(){
+  try {
+    const r = await fetch('/api/auth/me', { credentials: 'same-origin' });
+    if (r.status === 401) { location.href = '/login'; return false; }
+    if (!r.ok) return false;
+    const me = await r.json();
+    const whoami = document.getElementById('whoami');
+    if (whoami) whoami.textContent = me.username ? ('signed in: ' + me.username) : '';
+    return true;
+  } catch (e) { return false; }
+}
+
+document.getElementById('logoutBtn').addEventListener('click', async () => {
+  try { await fetch('/api/auth/logout', { method: 'POST', credentials: 'same-origin' }); } catch {}
+  location.href = '/login';
+});
+
+(async function init(){
+  const ok = await ensureAuthOrRedirect();
+  if (!ok) return;
+  initGlobe();
+  await loadRiskRules();
+  await refreshStats();
+  await refreshGeo();
+  setInterval(refreshStats, 4000);
+  setInterval(refreshGeo, 8000);
+  reconnectSse();
+  await reloadRecent();
+})();
+</script>
+</body>
+</html>

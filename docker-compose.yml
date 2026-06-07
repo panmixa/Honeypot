@@ -1,0 +1,67 @@
+# Stage 7: Postgres (events store) + Cowrie SSH/Telnet honeypot.
+#
+# Two services:
+#   * postgres — single event store (events table). Live dashboard and
+#     reports read from here; LISTEN/NOTIFY is used to push to SSE.
+#   * cowrie   — medium-interaction SSH honeypot. Its cowrie.json is tailed
+#     by adapters/cowrieAdapter.js and written to the same DB.
+#
+# Bring up both:
+#   docker compose up -d
+# DB only (for development):
+#   docker compose up -d postgres
+# Cowrie only (if the DB is already running/remote):
+#   docker compose up -d cowrie
+# Full reset (incl. DB data and Cowrie logs):
+#   docker compose down -v
+#
+# Cowrie volume mount notes:
+#   In the cowrie/cowrie:latest image WORKDIR is /cowrie/cowrie-git, but
+#   historical layouts wrote to /cowrie/var/log/cowrie. We mount both paths
+#   so whichever layout Cowrie picks lands in ./cowrie-logs/ on the host.
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: hp_postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB:-honeypot}
+      POSTGRES_USER: ${POSTGRES_USER:-honeypot}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-honeypot}
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    volumes:
+      - hp_pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-honeypot} -d ${POSTGRES_DB:-honeypot}"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  cowrie:
+    image: cowrie/cowrie:latest
+    container_name: hp_cowrie
+    restart: unless-stopped
+    ports:
+      - "${COWRIE_SSH_PORT:-2222}:2222"
+      - "${COWRIE_TELNET_PORT:-2223}:2223"
+    volumes:
+      - ./cowrie-logs:/cowrie/var/log/cowrie
+      - ./cowrie-logs:/cowrie/cowrie-git/var/log/cowrie
+      - ./cowrie-downloads:/cowrie/var/lib/cowrie/downloads
+      - ./cowrie-downloads:/cowrie/cowrie-git/var/lib/cowrie/downloads
+    networks:
+      - honeypot_isolated
+    read_only: false
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+
+networks:
+  honeypot_isolated:
+    driver: bridge
+
+volumes:
+  hp_pgdata:

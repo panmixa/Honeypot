@@ -1,0 +1,38 @@
+{
+  "name": "honeypot-http",
+  "version": "1.2.0",
+  "description": "Educational multi-protocol honeypot (HTTP + FTP + Telnet + SSH via Cowrie) with Postgres backend and a 3D IP globe \u2014 thesis project",
+  "main": "index.js",
+  "scripts": {
+    "start": "node index.js",
+    "start:http-only": "node server.js",
+    "report": "node reports/generate-report.js",
+    "report:out": "node reports/generate-report.js --out ./reports/out",
+    "tester": "node tester/cli.js help",
+    "tester:crawl": "node tester/cli.js crawl",
+    "tester:forms": "node tester/cli.js forms",
+    "tester:scenario": "node tester/cli.js scenario basic",
+    "dashboard": "node dashboard/server.js",
+    "dev:all": "node index.js & node dashboard/server.js",
+    "cowrie:up": "docker compose up -d cowrie",
+    "cowrie:down": "docker compose down",
+    "cowrie:logs": "docker compose logs -f cowrie",
+    "db:up": "docker compose up -d postgres",
+    "db:down": "docker compose stop postgres",
+    "db:psql": "docker exec -it hp_postgres psql -U honeypot -d honeypot",
+    "db:migrate": "node -e \"require('./db/pool').waitForReady().then(()=>require('./db/pool').applySchema()).then(()=>{console.log('schema applied');process.exit(0)}).catch(e=>{console.error(e);process.exit(1)})\"",
+    "db:import-jsonl": "node migrations/import-jsonl.js",
+    "db:smoke": "node migrations/smoke-test.js",
+    "db:seed-demo": "node migrations/seed-demo-geo.js",
+    "db:seed-demo:reset": "node migrations/seed-demo-geo.js --wipe",
+    "db:seed-admin": "node migrations/seed-admin.js",
+    "db:recompute-risk": "node migrations/recompute-risk.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "express": "^4.19.0",
+    "ftp-srv": "^4.6.3",
+    "geoip-lite": "^1.4.10",
+    "pg": "^8.11.5"
+  }
+}

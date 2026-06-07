@@ -1,0 +1,34 @@
+# Dependencies
+node_modules/
+
+# Environment variables
+.env
+
+# Logs
+logs/*.jsonl
+logs/*.log
+tester/logs/
+dashboard/logs/
+
+# Cowrie data
+cowrie-logs/
+cowrie-downloads/
+
+# Database
+data/
+*.sqlite
+
+# Reports output
+reports/out/
+
+# OS files
+Thumbs.db
+Desktop.ini
+.DS_Store
+
+# IDE
+.vscode/
+.idea/
+
+# Misc
+.synctest

@@ -1,0 +1,88 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Honeypot — Admin sign in</title>
+  <style>
+    :root { --bg:#0b1020; --panel:rgba(255,255,255,.04); --br:rgba(255,255,255,.10); --fg:#e7eaf3; --muted:#a3a8bb; --accent:#4f8cff; --danger:#e0434b; }
+    * { box-sizing: border-box; }
+    body { margin:0; min-height:100vh; display:flex; align-items:center; justify-content:center; padding:24px;
+           font-family: system-ui, -apple-system, Segoe UI, Roboto, Arial, sans-serif;
+           background: radial-gradient(ellipse at top, #1a2240 0%, #060812 70%); color: var(--fg); }
+    .card { width: 100%; max-width: 380px; background: var(--panel); border:1px solid var(--br); border-radius: 16px; padding: 28px 26px; box-shadow: 0 12px 40px rgba(0,0,0,.45); backdrop-filter: blur(6px); }
+    h1 { font-size: 18px; margin: 0 0 18px; letter-spacing:.2px; }
+    label { display:block; font-size: 11px; text-transform: uppercase; letter-spacing: .06em; color: var(--muted); margin-bottom: 6px; }
+    .field { margin-bottom: 14px; }
+    input[type=text], input[type=password] {
+      width: 100%; background: rgba(255,255,255,.04); color: var(--fg);
+      border: 1px solid rgba(255,255,255,.14); border-radius: 10px;
+      padding: 10px 12px; font-size: 14px; outline: none; transition: border-color .15s, background .15s;
+    }
+    input:focus { border-color: rgba(79,140,255,.7); background: rgba(255,255,255,.07); }
+    button { width:100%; margin-top: 4px; padding: 11px 14px; font-size: 14px;
+      background: linear-gradient(180deg, #5e9bff 0%, #3f7dff 100%); color: #fff; font-weight: 600;
+      border: 1px solid rgba(79,140,255,.6); border-radius: 10px; cursor: pointer; transition: filter .15s; }
+    button:hover { filter: brightness(1.08); }
+    button:disabled { opacity:.6; cursor: not-allowed; }
+    .err { color: var(--danger); font-size: 12px; margin-top: 10px; min-height: 16px; }
+  </style>
+</head>
+<body>
+  <form class="card" id="loginForm" autocomplete="on">
+    <h1>Admin sign in</h1>
+
+    <div class="field">
+      <label for="username">Username</label>
+      <input id="username" name="username" type="text" autocomplete="username" autofocus required />
+    </div>
+    <div class="field">
+      <label for="password">Password</label>
+      <input id="password" name="password" type="password" autocomplete="current-password" required />
+    </div>
+    <button id="submit" type="submit">Sign in</button>
+    <div class="err" id="err"></div>
+  </form>
+
+<script>
+const form = document.getElementById('loginForm');
+const errEl = document.getElementById('err');
+const submitBtn = document.getElementById('submit');
+
+form.addEventListener('submit', async (e) => {
+  e.preventDefault();
+  errEl.textContent = '';
+  submitBtn.disabled = true;
+  submitBtn.textContent = 'Signing in…';
+  const body = {
+    username: document.getElementById('username').value.trim(),
+    password: document.getElementById('password').value,
+  };
+  try {
+    const r = await fetch('/api/auth/login', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    });
+    if (r.ok) {
+      location.href = '/';
+      return;
+    }
+    const data = await r.json().catch(() => ({}));
+    errEl.textContent = data.error || `Sign-in failed (${r.status})`;
+  } catch (e) {
+    errEl.textContent = 'Network error: ' + e.message;
+  } finally {
+    submitBtn.disabled = false;
+    submitBtn.textContent = 'Sign in';
+  }
+});
+
+// Already signed in — go straight to the dashboard.
+fetch('/api/auth/me', { credentials: 'same-origin' })
+  .then(r => { if (r.ok) location.href = '/'; })
+  .catch(()=>{});
+</script>
+</body>
+</html>
